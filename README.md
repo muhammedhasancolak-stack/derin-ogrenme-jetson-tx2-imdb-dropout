@@ -4,6 +4,8 @@ Marmara Üniversitesi Teknik Bilimler MYO, Yapay Zeka Programcılığı, **Derin
 
 Hocamızın IMDB film yorumu sınıflandırma notebook'unda modelin **aşırı öğrendiği (overfitting)** görüldü. Hocamız iki çözüm önerdi: nöron sayısını azaltmak ya da **dropout** eklemek. En uygunu dropout olduğu için modele dropout eklendi (v2) ve model, okulun **NVIDIA Jetson TX2** geliştirme kartında eğitildi.
 
+> 📖 Sürecin baştan sona, yapıldığı sırayla adım adım anlatımı: **[surec/README.md](surec/README.md)**
+
 ---
 
 ## İçindekiler
