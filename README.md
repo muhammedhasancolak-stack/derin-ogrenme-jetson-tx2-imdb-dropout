@@ -90,7 +90,7 @@ Jetson'da Jupyter olmadığı için notebook'un kod hücreleri tek bir Python do
 - `plt.show()` grafikleri ekrana açmak yerine `grafikler/01.png, 02.png, …` olarak kaydediyor.
 - Notebook'ta hücrenin son satırı otomatik gösterilir. `.py`'de bu satırlar `print(...)` içine alındı.
 - TensorFlow GPU belleği için `set_memory_growth` açıldı. Jetson'da CPU ve GPU aynı 8 GB RAM'i paylaşıyor.
-- **Bellek yaması:** 25.000 × 10.000 boyutlu veri (~1 GB) `fit/evaluate/predict` sırasında tek seferde GPU'ya kopyalanınca `Dst tensor is not initialized` hatası alındı ([ilk çalıştırma logu](jetson_sonuclari/calisma_1_bellek_hatasi.log)). 100 MB'tan büyük diziler artık `tf.data` ile parça parça gönderiliyor. Model ve sonuçlar aynı kalıyor.
+- **Bellek yaması:** İlk `model.fit` çağrısında 15.000 × 10.000 boyutlu eğitim verisi (~600 MB) tek seferde GPU'ya kopyalanınca `Dst tensor is not initialized` hatası alındı ([ilk çalıştırma logu](jetson_sonuclari/calisma_1_bellek_hatasi.log)). TX2'de CPU ve GPU aynı 8 GB RAM'i paylaştığı için bellek yetmedi. Hatadan önce ilk 5 grafik kaydedilmişti. 100 MB'tan büyük diziler artık `fit/evaluate/predict` sırasında `tf.data` ile 512'lik parçalar halinde gönderiliyor. Yama yalnızca `.py` dosyasında var, `.ipynb` aynen kaldı. Model ve sonuçlar değişmiyor.
 
 ---
 
@@ -100,12 +100,26 @@ Jetson'da Jupyter olmadığı için notebook'un kod hücreleri tek bir Python do
 `IMDB_gelistirilmis_v2.ipynb` dosyasını Colab'da açıp **Çalışma zamanı → Tümünü çalıştır** demek yeterli. Ek kurulum gerekmiyor.
 
 ### Jetson TX2
-TensorFlow kurulduktan sonra ([kurulum notları](#jetson-tx2-kurulum-notları)):
+TensorFlow kurulduktan sonra ([kurulum notları](#jetson-tx2-kurulum-notları)). Kart, laptoptan **SSH** ile uzaktan yönetildi:
 
 ```bash
-python3 IMDB_gelistirilmis_v2_jetson.py 2>&1 | tee calisma.log
+# Kartın IP adresi, kartta şu komutla öğrenilir:
+hostname -I
+
+# Laptoptan bağlanma (SSH anahtarı kurulduktan sonra şifre sorulmaz):
+ssh nvidia@<kartın-ip-adresi>
+
+# Dosyayı laptoptan karta kopyalama:
+scp IMDB_gelistirilmis_v2_jetson.py nvidia@<kartın-ip-adresi>:~/imdb_v2/
+
+# Kartta çalıştırma: nohup sayesinde SSH bağlantısı kopsa da eğitim devam eder
+cd ~/imdb_v2
+nohup python3 IMDB_gelistirilmis_v2_jetson.py > calisma.log 2>&1 &
+tail -f calisma.log   # çıktıyı canlı izlemek için
 ```
 
+- Şifresiz bağlantı için laptopta `ssh-keygen -t ed25519` ile anahtar oluşturulup kartın `~/.ssh/authorized_keys` dosyasına eklendi.
+- Her epoch GPU'da yaklaşık 2 saniye sürdü.
 - Grafikler dosyanın yanındaki `grafikler/` klasörüne kaydedilir.
 - Eğitim sürerken GPU kullanımını izlemek için ikinci bir terminalde `tegrastats` çalıştırılabilir (`GR3D_FREQ` = GPU kullanımı).
 
@@ -181,8 +195,8 @@ python3 -c "import tensorflow as tf; print(tf.__version__); print(tf.config.list
 | `ReadTimeoutError: ... Read timed out` (pip, %20'de) | 353 MB'lık dosya yavaş Wi-Fi'de (~120 kB/s) pip ile inerken bağlantı koptu | Dosyayı `wget -c` ile ayrı indirip yerel dosyadan kurmak (adım 3) |
 | `xlocale.h: No such file or directory` → `No matching distribution found for h5py~=3.1.0` | pip, h5py'yi derlerken kendi içinde numpy 1.12 kurmaya çalışıyor. Bu eski numpy Ubuntu 18.04'te derlenemiyor | numpy 1.19.4 ve Cython<3'ü önceden kurup h5py'yi `--no-build-isolation` ile derlemek (adım 4-5) |
 | `uff 0.6.9 requires protobuf>=3.3.0, but you have protobuf 3.0.0` | Kartta önceden var olan bir uyumsuzluk (TensorRT'nin `uff` aracı ve Ubuntu'nun eski protobuf'u) | Bilgilendirme amaçlı, kurulumu etkilemiyor |
-| TensorFlow içe aktarılırken `dtensor` hatası | pip, TensorFlow 2.7 için uyumsuz yeni Keras (2.10) ve tensorflow-estimator (2.8) seçti | `keras==2.7.0 tensorflow-estimator==2.7.0` ile sürümleri sabitlemek (adım 6) |
-| Eğitimde `Dst tensor is not initialized` | ~1 GB'lık veri tek seferde GPU'ya kopyalanamıyor | `.py` dosyasındaki bellek yaması, veriyi parça parça gönderiyor |
+| TensorFlow yüklenip GPU'yu gördü, ama model kurulurken `ImportError: cannot import name 'dtensor'` (Keras yüklenemedi) | NVIDIA paketi sadece `keras~=2.6` istiyor. pip de bu yüzden TensorFlow 2.7 ile uyumsuz yeni Keras (2.10) ve tensorflow-estimator (2.8) seçti | `keras==2.7.0 tensorflow-estimator==2.7.0` ile sürümleri sabitlemek (adım 6) |
+| Eğitimde `Dst tensor is not initialized` | ~600 MB'lık eğitim verisi tek seferde GPU'ya kopyalanamıyor (CPU ve GPU aynı 8 GB RAM'i paylaşıyor) | `.py` dosyasındaki bellek yaması, veriyi parça parça gönderiyor |
 
 ---
 
